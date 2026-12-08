@@ -1,0 +1,16 @@
+/target/
+/dist/
+/previas*/
+/progresso.txt
+/idioma.txt
+/.vscode/
+*.dll
+*.exe
+*.pdb
+*.log
+*.tmp
+*.bak
+.env
+.env.*
+Thumbs.db
+Desktop.ini

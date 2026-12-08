@@ -1,0 +1,44 @@
+<p align="center">
+  <img src="assets/vicetrack-logo.png" alt="ViceTrack" width="720">
+</p>
+
+# ViceTrack
+
+[English](README.md)
+
+O ViceTrack acompanha as conquistas do GTA VI enquanto você joga pelo Larp no Windows x64. Feito no Brasil por um desenvolvedor brasileiro. É um mod independente da comunidade.
+
+## Prévia
+
+| Menu de conquistas | Aviso de desbloqueio |
+| --- | --- |
+| ![Menu de conquistas em português do Brasil](assets/screenshots/menu-pt-br.png) | ![Aviso de conquista desbloqueada](assets/screenshots/popup.png) |
+
+As imagens mostram progresso simulado.
+
+## Instalação e uso
+
+1. Compile com `cargo build --release --locked` usando o Rust MSVC para Windows x64.
+2. Feche o Larp e coloque `target/release/vicetrack.dll` em `Larp/mods`. Se já houver outra DLL de conquistas, retire-a de `mods` antes de abrir o jogo.
+3. Com o jogo aberto, pressione **F8** para mostrar as conquistas. Use **PgUp**, **PgDn** ou os botões para mudar de página.
+4. Clique em **PT-BR/EN** ou pressione **L** com o menu aberto para trocar o idioma do painel e das notificações. Clique em **Testar pop-up** ou pressione **Shift+F8** para ver o aviso sem alterar o progresso.
+
+A DLL já inclui as 55 imagens. Para trocar uma miniatura, coloque um JPEG com o número da conquista em `%LOCALAPPDATA%\ViceTrack\imagens`, como `1.jpg`. O script opcional `baixar-imagens.ps1` repõe os arquivos de imagem na pasta local.
+
+## Catálogo e progresso
+
+O [catálogo bilíngue](CATALOGO.md) lista 46 bronzes, 6 pratas, 2 ouros e 1 platina. As 54 conquistas base somam 1.000 G. A última vale 0 G e corresponde à Platina no PlayStation e à Mítica no Xbox.
+
+Os títulos em português seguem o GTABase, e os títulos em inglês seguem o GamesRadar+. As descrições resumem os requisitos. [GTABase](https://www.gtabase.com/pt/artigos/gta-6/lista-de-conquistas-e-trofeus-do-gta-6-para-ps5-e-xbox-series-xs) · [GamesRadar+](https://www.gamesradar.com/games/grand-theft-auto/gta-6-trophy-achievement-list/)
+
+O progresso, o idioma e os logs ficam em `%LOCALAPPDATA%\ViceTrack`. Para personalizar os textos, use `conquistas.pt-BR.tsv` ou `conquistas.en.tsv` na mesma pasta. Separe o ID, o título e a descrição opcional com tabulações.
+
+## Desenvolvimento
+
+- `cargo test --locked` testa o catálogo, o progresso, a decodificação das imagens e os eventos.
+- `cargo run --locked --example previa -- previas` gera prévias dos menus e das notificações fora do jogo.
+- `cargo run --locked --example inspecionar -- "<pasta do jogo>"` verifica as importações e exportações nos binários locais sem executá-los.
+
+## Licença
+
+O código-fonte do ViceTrack está sob a [licença MIT](LICENSE). Os [créditos dos assets](assets/CREDITS.md) registram a procedência das imagens e referências externas.
