@@ -20,8 +20,9 @@ As imagens mostram progresso simulado.
 
 1. Compile com `cargo build --release --locked` usando o Rust MSVC para Windows x64.
 2. Feche o Larp e coloque `target/release/vicetrack.dll` em `Larp/mods`. Se já houver outra DLL de conquistas, retire-a de `mods` antes de abrir o jogo.
-3. Com o jogo aberto, pressione **F8** para mostrar as conquistas. Use **PgUp**, **PgDn** ou os botões para mudar de página.
-4. Clique em **PT-BR/EN** ou pressione **L** com o menu aberto para trocar o idioma do painel e das notificações. Clique em **Testar pop-up** ou pressione **Shift+F8** para ver o aviso sem alterar o progresso.
+3. Com o jogo aberto, pressione **F2**, o atalho padrão, para abrir ou fechar o menu de conquistas. Use **PgUp**, **PgDn** ou os botões para mudar de página.
+4. Para mudar o atalho, clique em **Atalho** no rodapé do menu e pressione uma tecla de **F1** a **F12**. Pressione **Esc** para cancelar ou **Backspace** para voltar ao **F2**. O ViceTrack salva a escolha em `%LOCALAPPDATA%\ViceTrack\atalho.txt`. Escolha uma tecla que esteja livre no VODKA e nos outros mods.
+5. Com o menu aberto, clique em **PT-BR/EN** ou pressione **L** para trocar o idioma do painel e das notificações. Clique em **Testar pop-up** ou pressione **Shift** junto com o seu atalho (**Shift+F2** por padrão) para ver o aviso sem alterar o progresso.
 
 A DLL já inclui as 55 imagens. Para trocar uma miniatura, coloque um JPEG com o número da conquista em `%LOCALAPPDATA%\ViceTrack\imagens`, como `1.jpg`. O script opcional `baixar-imagens.ps1` repõe os arquivos de imagem na pasta local.
 

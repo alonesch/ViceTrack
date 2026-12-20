@@ -1,10 +1,14 @@
 use crate::{
     art::Images,
     catalog::{Catalog, Language, PLATINUM_ID},
+    hotkey::Hotkey,
     input::{self, Attach, Update},
     pe::GameLayout,
     progress::{self, Ledger},
-    view::{Frame, LAST_PAGE, MENU_SIZE, MenuAction, TOAST_SIZE, action_at, card_at},
+    view::{
+        Frame, HotkeyMenu, HotkeyStatus, LAST_PAGE, MENU_SIZE, MenuAction, TOAST_SIZE, action_at,
+        card_at,
+    },
 };
 use std::{
     cell::{Cell, RefCell},
@@ -32,7 +36,7 @@ use windows_sys::{
             Threading::{CreateThread, GetCurrentProcessId},
         },
         UI::{
-            Input::KeyboardAndMouse::{GetAsyncKeyState, VK_F8, VK_L, VK_NEXT, VK_PRIOR, VK_SHIFT},
+            Input::KeyboardAndMouse::{self as keyboard, VIRTUAL_KEY},
             WindowsAndMessaging::*,
         },
     },
@@ -40,6 +44,66 @@ use windows_sys::{
 };
 
 const CLASS: windows_sys::core::PCWSTR = w!("ViceTrack.Overlay");
+const CAPTURE_KEYS: [VIRTUAL_KEY; 14] = [
+    keyboard::VK_ESCAPE,
+    keyboard::VK_BACK,
+    keyboard::VK_F1,
+    keyboard::VK_F2,
+    keyboard::VK_F3,
+    keyboard::VK_F4,
+    keyboard::VK_F5,
+    keyboard::VK_F6,
+    keyboard::VK_F7,
+    keyboard::VK_F8,
+    keyboard::VK_F9,
+    keyboard::VK_F10,
+    keyboard::VK_F11,
+    keyboard::VK_F12,
+];
+
+fn key_down(key: VIRTUAL_KEY) -> bool {
+    (unsafe { keyboard::GetAsyncKeyState(i32::from(key)) }) < 0
+}
+
+fn shortcut_modifier_down() -> bool {
+    [
+        keyboard::VK_CONTROL,
+        keyboard::VK_MENU,
+        keyboard::VK_LWIN,
+        keyboard::VK_RWIN,
+    ]
+    .into_iter()
+    .any(key_down)
+}
+
+type CapturedKeys = [bool; CAPTURE_KEYS.len()];
+
+fn capture_press(previous: &mut CapturedKeys, keys: CapturedKeys) -> Option<VIRTUAL_KEY> {
+    let before = std::mem::replace(previous, keys);
+    CAPTURE_KEYS
+        .into_iter()
+        .zip(keys)
+        .zip(before)
+        .find_map(|((key, down), was_down)| (down && !was_down).then_some(key))
+}
+
+#[derive(Default)]
+enum HotkeyEditor {
+    #[default]
+    Idle,
+    Listening(CapturedKeys),
+    SaveFailed,
+}
+
+impl HotkeyEditor {
+    fn status(&self) -> HotkeyStatus {
+        match self {
+            Self::Idle => HotkeyStatus::Ready,
+            Self::Listening(_) => HotkeyStatus::Listening,
+            Self::SaveFailed => HotkeyStatus::SaveFailed,
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Notice {
@@ -55,6 +119,8 @@ struct GameState {
     page: u8,
     notice: Option<Notice>,
     hover_card: Option<u8>,
+    hotkey: Hotkey,
+    hotkey_editor: HotkeyEditor,
 }
 
 impl GameState {
@@ -75,8 +141,55 @@ impl GameState {
                 book: &self.book,
                 page: self.page,
                 hover_card: self.hover_card,
+                hotkey: HotkeyMenu {
+                    key: self.hotkey,
+                    status: self.hotkey_editor.status(),
+                },
             })
         }
+    }
+
+    fn edit_hotkey(
+        &mut self,
+        click: Option<MenuAction>,
+        focused: bool,
+        file: &Path,
+        folder: &Path,
+    ) -> bool {
+        let configure = click == Some(MenuAction::Hotkey);
+        let HotkeyEditor::Listening(previous) = &mut self.hotkey_editor else {
+            if configure {
+                self.hotkey_editor = HotkeyEditor::Listening(CAPTURE_KEYS.map(key_down));
+            }
+            return configure;
+        };
+
+        if !focused || configure {
+            self.hotkey_editor = HotkeyEditor::Idle;
+        } else if let Some(key) = capture_press(previous, CAPTURE_KEYS.map(key_down)) {
+            if key == keyboard::VK_ESCAPE {
+                self.hotkey_editor = HotkeyEditor::Idle;
+            } else if !shortcut_modifier_down() && !key_down(keyboard::VK_SHIFT) {
+                let selected = if key == keyboard::VK_BACK {
+                    Some(Hotkey::default())
+                } else {
+                    Hotkey::from_key(key)
+                };
+                if let Some(selected) = selected {
+                    match selected.save(file) {
+                        Ok(()) => {
+                            self.hotkey = selected;
+                            self.hotkey_editor = HotkeyEditor::Idle;
+                        }
+                        Err(error) => {
+                            diagnostic(folder, &format!("Falha ao gravar o atalho: {error}"));
+                            self.hotkey_editor = HotkeyEditor::SaveFailed;
+                        }
+                    }
+                }
+            }
+        }
+        true
     }
 }
 
@@ -353,6 +466,7 @@ fn event_loop(
     let mut is_open = false;
     let mut previous = [false; 4];
     let language_file = folder.join("idioma.txt");
+    let hotkey_file = folder.join("atalho.txt");
     let mut popup_until = None;
     let mut pending = VecDeque::new();
     let mut preview_pending = false;
@@ -371,9 +485,6 @@ fn event_loop(
         let now = Instant::now();
         let bounds = game_bounds();
         let menu_bounds = menu.bounds;
-        let keys = [VK_F8, VK_PRIOR, VK_NEXT, VK_L]
-            .map(|code| (unsafe { GetAsyncKeyState(i32::from(code)) }) < 0);
-        let pressed = |index: usize| keys[index] && !previous[index] && bounds.is_some();
         let (menu_changed, popup_changed) = STATE.with_borrow_mut(|state| {
             let Some(state) = state.as_mut() else {
                 return (false, false);
@@ -407,12 +518,28 @@ fn event_loop(
                 }
             }
 
-            let shift = unsafe { GetAsyncKeyState(i32::from(VK_SHIFT)) } < 0;
-            if pressed(0) && !shift {
+            let keys = [
+                state.hotkey.virtual_key(),
+                keyboard::VK_PRIOR,
+                keyboard::VK_NEXT,
+                keyboard::VK_L,
+            ]
+            .map(key_down);
+            let pressed = |index: usize| keys[index] && !previous[index] && bounds.is_some();
+            let click = CLICK.take().filter(|_| is_open && bounds.is_some());
+            let editor_status = state.hotkey_editor.status();
+            let editing =
+                is_open && state.edit_hotkey(click, bounds.is_some(), &hotkey_file, folder);
+            menu_changed |= editor_status != state.hotkey_editor.status();
+            let shift = key_down(keyboard::VK_SHIFT);
+            let hotkey_pressed = !editing && pressed(0) && !shortcut_modifier_down();
+            if hotkey_pressed && !shift {
                 is_open = !is_open;
             }
-            let click = CLICK.take().filter(|_| bounds.is_some());
-            if is_open && (click == Some(MenuAction::Preview) || (shift && pressed(0))) {
+            if is_open
+                && !editing
+                && (click == Some(MenuAction::Preview) || (shift && hotkey_pressed))
+            {
                 is_open = false;
                 if let Some(current) = state.notice.take()
                     && !current.is_preview
@@ -422,7 +549,7 @@ fn event_loop(
                 popup_until = None;
                 preview_pending = true;
             }
-            if is_open {
+            if is_open && !editing {
                 let page = state.page;
                 if pressed(1) || click == Some(MenuAction::Previous) {
                     state.page = state.page.saturating_sub(1);
@@ -468,7 +595,14 @@ fn event_loop(
                     popup_changed = true;
                 }
             }
-            let hover = if is_open && bounds.is_some() {
+            previous = keys;
+            if editing {
+                previous[0] = key_down(state.hotkey.virtual_key());
+            }
+            let hover = if is_open
+                && bounds.is_some()
+                && !matches!(state.hotkey_editor, HotkeyEditor::Listening(_))
+            {
                 menu_bounds.and_then(|area| hovered_card(area, state.page))
             } else {
                 None
@@ -479,7 +613,6 @@ fn event_loop(
             }
             (menu_changed, popup_changed)
         });
-        previous = keys;
         menu.present(
             bounds
                 .filter(|_| is_open)
@@ -516,6 +649,10 @@ fn run(module: HINSTANCE) {
     let language = read_profile("idioma.txt")
         .map(|saved| Language::from_code(&saved))
         .unwrap_or_default();
+    let hotkey = Hotkey::load(&folder.join("atalho.txt")).unwrap_or_else(|error| {
+        diagnostic(&folder, &format!("Falha ao ler o atalho: {error}"));
+        Hotkey::default()
+    });
     let images = Images::load(&folder.join("imagens"));
     let (book, writable) = match Ledger::load(&file) {
         Ok(book) => (book, true),
@@ -536,6 +673,8 @@ fn run(module: HINSTANCE) {
             page: 0,
             notice: None,
             hover_card: None,
+            hotkey,
+            hotkey_editor: HotkeyEditor::default(),
         })
     });
     let (send, receive) = sync_channel(512);
@@ -580,4 +719,26 @@ extern "system" fn DllMain(_: HINSTANCE, reason: u32, _: *mut c_void) -> i32 {
         }
     }
     1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recording_waits_for_a_fresh_key_press() {
+        let held = |selected| CAPTURE_KEYS.map(|key| key == selected);
+        let mut previous = held(keyboard::VK_F2);
+        assert_eq!(capture_press(&mut previous, held(keyboard::VK_F2)), None);
+        assert_eq!(capture_press(&mut previous, held(0)), None);
+        assert_eq!(
+            capture_press(&mut previous, held(keyboard::VK_F2)),
+            Some(keyboard::VK_F2)
+        );
+        assert_eq!(capture_press(&mut previous, held(keyboard::VK_F2)), None);
+        assert_eq!(
+            capture_press(&mut previous, held(keyboard::VK_ESCAPE)),
+            Some(keyboard::VK_ESCAPE)
+        );
+    }
 }

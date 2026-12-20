@@ -21,7 +21,10 @@ fn main() -> std::io::Result<()> {
             recent = Some(id);
         }
     }
-    for (language, file) in [(Language::Pt, "menu-f8.bmp"), (Language::En, "menu-en.bmp")] {
+    for (language, file) in [
+        (Language::Pt, "menu-pt-br.bmp"),
+        (Language::En, "menu-en.bmp"),
+    ] {
         Frame::Menu {
             catalog: &catalog,
             images: &images,
@@ -29,6 +32,7 @@ fn main() -> std::io::Result<()> {
             book: &book,
             page: 0,
             hover_card: None,
+            hotkey: Default::default(),
         }
         .preview(&output.join(file))?;
     }
@@ -39,6 +43,7 @@ fn main() -> std::io::Result<()> {
         book: &book,
         page: LAST_PAGE,
         hover_card: None,
+        hotkey: Default::default(),
     }
     .preview(&output.join("menu-platina.bmp"))?;
     Frame::Toast {
@@ -56,6 +61,7 @@ fn main() -> std::io::Result<()> {
         book: &book,
         page: 2,
         hover_card: None,
+        hotkey: Default::default(),
     }
     .preview(&output.join("descricoes.bmp"))?;
     catalog.apply_tsv(Language::Pt, "3\tUma conquista de demonstração com um título muito maior que o espaço disponível no cartão");
@@ -66,6 +72,7 @@ fn main() -> std::io::Result<()> {
         book: &book,
         page: 0,
         hover_card: Some(3),
+        hotkey: Default::default(),
     }
     .preview(&output.join("tooltip.bmp"))?;
     Frame::Toast {
