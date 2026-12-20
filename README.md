@@ -20,8 +20,9 @@ These previews show simulated progress.
 
 1. Build with `cargo build --release --locked` using the Windows x64 MSVC Rust toolchain.
 2. Close Larp and put `target/release/vicetrack.dll` in `Larp/mods`. If another achievement DLL is already installed, move it out of `mods` before starting the game.
-3. Open the game and press **F8** for the menu. Use **PgUp** and **PgDn** or the page buttons to navigate.
-4. Click **PT-BR/EN** or press **L** with the menu open to switch the menu and notifications. Use **Test pop-up** or **Shift+F8** for a preview that leaves your progress untouched.
+3. Open the game and press **F2**, the default hotkey, to open or close the achievements menu. Use **PgUp** and **PgDn** or the page buttons to navigate.
+4. To change the shortcut, click **Hotkey** at the bottom of the menu and press a key from **F1** to **F12**. Press **Esc** to cancel or **Backspace** to restore **F2**. ViceTrack saves your choice in `%LOCALAPPDATA%\ViceTrack\atalho.txt`. Choose a key that is free in VODKA and your other mods.
+5. With the menu open, click **PT-BR/EN** or press **L** to change the language of the menu and notifications. Click **Test pop-up** or press **Shift** together with your hotkey (**Shift+F2** by default) to preview a notification without changing your progress.
 
 The DLL bundles all 55 achievement images. To override one, put a JPEG named after its ID in `%LOCALAPPDATA%\ViceTrack\imagens`, for example `1.jpg`. The optional `baixar-imagens.ps1` script restores the image files locally.
 

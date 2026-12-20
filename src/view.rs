@@ -1,6 +1,7 @@
 use crate::{
     art::Images,
     catalog::{Catalog, Language, PLATINUM_ID, TOTAL_G, Tier},
+    hotkey::Hotkey,
     progress::Ledger,
 };
 use std::{io, path::Path, ptr::null_mut};
@@ -166,6 +167,16 @@ impl Painter {
             SelectObject(self.dc, previous);
         }
     }
+    fn centered_text(&self, text: &str, area: (i32, i32, i32, i32), font: Font, color: u32) {
+        let inset = ((area.2 - self.width(text, font)) / 2).max(0);
+        self.text(
+            text,
+            (area.0 + inset, area.1, area.2 - inset, area.3),
+            font,
+            color,
+            false,
+        );
+    }
 }
 
 impl Drop for Painter {
@@ -185,6 +196,7 @@ pub enum MenuAction {
     Previous,
     Next,
     Preview,
+    Hotkey,
 }
 
 #[derive(Clone, Copy)]
@@ -193,7 +205,22 @@ struct Button {
     action: MenuAction,
 }
 
-const BUTTONS: [Button; 5] = [
+const HOTKEY_BUTTON: Button = Button {
+    area: (22, 529, 115, 30),
+    action: MenuAction::Hotkey,
+};
+
+const PREVIOUS_BUTTON: Button = Button {
+    area: (216, 529, 123, 30),
+    action: MenuAction::Previous,
+};
+
+const NEXT_BUTTON: Button = Button {
+    area: (413, 529, 123, 30),
+    action: MenuAction::Next,
+};
+
+const BUTTONS: [Button; 6] = [
     Button {
         area: (625, 19, 56, 26),
         action: MenuAction::Portuguese,
@@ -202,18 +229,13 @@ const BUTTONS: [Button; 5] = [
         area: (681, 19, 49, 26),
         action: MenuAction::English,
     },
-    Button {
-        area: (22, 532, 115, 26),
-        action: MenuAction::Previous,
-    },
-    Button {
-        area: (615, 532, 115, 26),
-        action: MenuAction::Next,
-    },
+    PREVIOUS_BUTTON,
+    NEXT_BUTTON,
     Button {
         area: (293, 20, 120, 26),
         action: MenuAction::Preview,
     },
+    HOTKEY_BUTTON,
 ];
 
 pub fn action_at(x: i32, y: i32, width: i32) -> Option<MenuAction> {
@@ -341,6 +363,20 @@ fn card_tooltip(
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HotkeyStatus {
+    #[default]
+    Ready,
+    Listening,
+    SaveFailed,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct HotkeyMenu {
+    pub key: Hotkey,
+    pub status: HotkeyStatus,
+}
+
 pub enum Frame<'a> {
     Menu {
         catalog: &'a Catalog,
@@ -349,6 +385,7 @@ pub enum Frame<'a> {
         book: &'a Ledger,
         page: u8,
         hover_card: Option<u8>,
+        hotkey: HotkeyMenu,
     },
     Toast {
         catalog: &'a Catalog,
@@ -377,8 +414,9 @@ impl Frame<'_> {
                 book,
                 page,
                 hover_card,
+                hotkey,
             } => {
-                menu(&brush, catalog, images, *language, book, *page);
+                menu(&brush, catalog, images, *language, book, *page, *hotkey);
                 if let Some(id) = *hover_card {
                     card_tooltip(&brush, catalog, *language, book, *page, id);
                 }
@@ -481,6 +519,7 @@ fn menu(
     language: Language,
     book: &Ledger,
     page: u8,
+    hotkey: HotkeyMenu,
 ) {
     p.fill((0, 0, 752, 576), NIGHT);
     p.text(
@@ -607,45 +646,133 @@ fn menu(
         }
     }
 
-    for (index, label) in [
-        language.label("‹  Anterior", "‹  Previous"),
-        language.label("Próxima  ›", "Next  ›"),
-    ]
-    .iter()
-    .enumerate()
-    {
-        let area = BUTTONS[index + 2].area;
-        let enabled = if index == 0 {
-            page > 0
-        } else {
-            page < LAST_PAGE
-        };
-        p.rounded(area, 6, if enabled { CONTROL } else { TILE });
-        p.text(
-            label,
-            (area.0 + 13, area.1, area.2 - 22, area.3),
-            Font::Body,
-            if enabled { WHITE } else { MUTED },
-            index == 1,
-        );
-    }
+    menu_footer(p, language, page, hotkey);
+}
+
+fn keycap(p: &Painter, text: &str, area: (i32, i32, i32, i32), fill: u32, color: u32) {
+    p.rounded(area, 4, fill);
+    p.centered_text(text, area, Font::Small, color);
+}
+
+fn menu_footer(p: &Painter, language: Language, page: u8, hotkey: HotkeyMenu) {
+    p.fill((22, 518, 708, 1), DIVIDER);
+    let listening = hotkey.status == HotkeyStatus::Listening;
+    let (x, y, width, height) = HOTKEY_BUTTON.area;
+    let current_key = hotkey.key.label();
+    let (button, key) = if listening {
+        (language.label("Cancelar", "Cancel"), "Esc")
+    } else {
+        (language.label("Atalho", "Hotkey"), current_key.as_str())
+    };
+    p.rounded(HOTKEY_BUTTON.area, 7, CONTROL);
     p.text(
-        &format!("{} / {}", page + 1, LAST_PAGE + 1),
-        (345, 512, 62, 22),
-        Font::Body,
+        button,
+        (x + 11, y, 61, height),
+        Font::CompactTitle,
         WHITE,
-        true,
-    );
-    p.text(
-        language.label(
-            "F8 fecha  ·  PgUp/PgDn navega  ·  L idioma",
-            "F8 closes  ·  PgUp/PgDn navigates  ·  L language",
-        ),
-        (248, 534, 365, 22),
-        Font::Body,
-        MUTED,
         false,
     );
+    keycap(
+        p,
+        key,
+        (x + width - 41, y + 5, 34, 20),
+        if listening { PINK } else { DIVIDER },
+        if listening { NIGHT } else { WHITE },
+    );
+
+    if listening {
+        p.centered_text(
+            language.label(
+                "Pressione uma tecla de F1 a F12",
+                "Press a key from F1 to F12",
+            ),
+            (216, y, 320, height),
+            Font::CompactTitle,
+            WHITE,
+        );
+        let restore = language.label("Restaurar F2", "Restore F2");
+        let restore_width = p.width(restore, Font::Body);
+        let restore_x = 730 - restore_width;
+        keycap(
+            p,
+            "Backspace",
+            (restore_x - 74, y + 5, 66, 20),
+            CONTROL,
+            MUTED,
+        );
+        p.text(
+            restore,
+            (restore_x - 2, y, restore_width + 2, height),
+            Font::Body,
+            MUTED,
+            true,
+        );
+        return;
+    }
+
+    for (button, label, key, enabled, key_first) in [
+        (
+            PREVIOUS_BUTTON,
+            language.label("Anterior", "Previous"),
+            "PgUp",
+            page > 0,
+            true,
+        ),
+        (
+            NEXT_BUTTON,
+            language.label("Próxima", "Next"),
+            "PgDn",
+            page < LAST_PAGE,
+            false,
+        ),
+    ] {
+        let (x, y, width, height) = button.area;
+        let key_x = if key_first { x + 8 } else { x + width - 47 };
+        let text_x = if key_first { x + 54 } else { x + 10 };
+        p.rounded(button.area, 7, if enabled { CONTROL } else { TILE });
+        keycap(
+            p,
+            key,
+            (key_x, y + 5, 39, 20),
+            if enabled { DIVIDER } else { CONTROL },
+            MUTED,
+        );
+        p.text(
+            label,
+            (text_x, y, 58, height),
+            Font::CompactTitle,
+            if enabled { WHITE } else { MUTED },
+            !key_first,
+        );
+    }
+    p.centered_text(
+        &format!("{} / {}", page + 1, LAST_PAGE + 1),
+        (339, y, 74, height),
+        Font::CompactTitle,
+        WHITE,
+    );
+
+    if hotkey.status == HotkeyStatus::SaveFailed {
+        p.text(
+            language.label("Falha ao salvar o atalho", "Could not save hotkey"),
+            (548, y, 182, height),
+            Font::Body,
+            PEACH,
+            true,
+        );
+    } else {
+        let label = language.label("Idioma", "Language");
+        let label_width = p.width(label, Font::Body);
+        let label_x = 730 - label_width;
+        keycap(p, "L", (label_x - 29, y + 5, 21, 20), CONTROL, MUTED);
+        p.text(
+            label,
+            (label_x - 2, y, label_width + 2, height),
+            Font::Body,
+            MUTED,
+            true,
+        );
+    }
 }
 
 fn toast(
