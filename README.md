@@ -6,7 +6,7 @@
 
 [Português (Brasil)](README.pt-BR.md)
 
-ViceTrack tracks GTA VI achievements while you play through Larp on Windows x64. Made in Brazil by a Brazilian developer. This is an independent community mod.
+ViceTrack tracks GTA VI achievements through Larp and Tequila Classic and Native on Windows x64. Made in Brazil by a Brazilian developer. This is an independent community mod.
 
 ## Preview
 
@@ -25,6 +25,14 @@ These previews show simulated progress.
 5. With the menu open, click **PT-BR/EN** or press **L** to change the language of the menu and notifications. Click **Test pop-up** or press **Shift** together with your hotkey (**Shift+F2** by default) to preview a notification without changing your progress.
 
 The DLL bundles all 55 achievement images. To override one, put a JPEG named after its ID in `%LOCALAPPDATA%\ViceTrack\imagens`, for example `1.jpg`. The optional `baixar-imagens.ps1` script restores the image files locally.
+
+## Tequila Classic and Native
+
+1. Enable **Achievements** in the Tequila launcher for either mode.
+2. Close the game and put `vicetrack.dll` in Tequila's `mods` folder. Remove other achievement DLLs to avoid duplicate notices. You can disable Tequila's own toast notifications.
+3. Launch the game and press **F2**. ViceTrack reads the shared `<LARP_DATA_DIR>/7952987A/achievements.json` file and refreshes the menu during play.
+
+ViceTrack never modifies Tequila's achievement files or saves. Earlier progress depends on what Tequila recorded or recovered when loading the save. If the file is missing, check that local achievements are enabled and inspect `%LOCALAPPDATA%\ViceTrack\vicetrack.log`. Without an environment override, the default data folder is portable `data` or `%LOCALAPPDATA%\larp\data`.
 
 ## Catalog and progress
 

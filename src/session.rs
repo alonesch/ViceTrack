@@ -5,6 +5,7 @@ use crate::{
     input::{self, Attach, Update},
     pe::GameLayout,
     progress::{self, Ledger},
+    tequila,
     view::{
         Frame, HotkeyMenu, HotkeyStatus, LAST_PAGE, MENU_SIZE, MenuAction, TOAST_SIZE, action_at,
         card_at,
@@ -450,6 +451,7 @@ fn event_loop(
     folder: &Path,
     save: Option<&Path>,
     receive: Receiver<Update>,
+    tequila_file: Option<PathBuf>,
 ) -> io::Result<()> {
     let class = WNDCLASSW {
         hInstance: module,
@@ -471,6 +473,9 @@ fn event_loop(
     let mut pending = VecDeque::new();
     let mut preview_pending = false;
     let mut save_at = None;
+    let mut next_poll = Instant::now();
+    let mut tequila_seen = false;
+    let mut last_error = None;
     loop {
         let mut message = MSG::default();
         while unsafe { PeekMessageW(&mut message, null_mut(), 0, 0, PM_REMOVE) } != 0 {
@@ -491,6 +496,39 @@ fn event_loop(
             };
             let mut menu_changed = false;
             let mut popup_changed = false;
+            // Tequila owns this file. Never write to it or to the legacy ViceTrack
+            // ledger in this mode. A complete snapshot also reflects restored saves.
+            if let Some(path) = tequila_file.as_deref()
+                && now >= next_poll
+            {
+                next_poll = now + Duration::from_secs(1);
+                match tequila::read(path) {
+                    Ok(values) => {
+                        let mut fresh = Ledger::default();
+                        for (id, percent) in values {
+                            fresh.record(id, percent);
+                        }
+                        for id in 1..=crate::catalog::COUNT {
+                            let before = state.book.percent(id);
+                            let after = fresh.percent(id);
+                            if tequila_seen && before < 100 && after == 100 {
+                                pending.push_back(id);
+                            }
+                            menu_changed |= before != after;
+                        }
+                        state.book = fresh;
+                        tequila_seen = true;
+                        last_error = None;
+                    }
+                    Err(error) => {
+                        let message = error.to_string();
+                        if last_error.as_ref() != Some(&message) {
+                            diagnostic(folder, &format!("Tequila: aguardando achievements.json ({}) — {message}. Ative Achievements no Tequila.", path.display()));
+                            last_error = Some(message);
+                        }
+                    }
+                }
+            }
             for (id, percent) in receive.try_iter() {
                 let before = state.book.percent(id);
                 let already_platinum = state.book.percent(PLATINUM_ID) == 100;
@@ -638,6 +676,10 @@ fn run(module: HINSTANCE) {
         return;
     }
     let file = folder.join("progresso.txt");
+    let tequila_file = std::env::current_exe().ok().and_then(|exe| {
+        let data = std::env::var_os("LARP_DATA_DIR").map(PathBuf::from);
+        tequila::data_file(&exe, data.as_deref(), &local)
+    });
     let read_profile = |name| fs::read_to_string(folder.join(name));
     let mut catalog = Catalog::default();
     if let Ok(titles) = read_profile("conquistas.pt-BR.tsv") {
@@ -654,14 +696,19 @@ fn run(module: HINSTANCE) {
         Hotkey::default()
     });
     let images = Images::load(&folder.join("imagens"));
-    let (book, writable) = match Ledger::load(&file) {
-        Ok(book) => (book, true),
-        Err(error) => {
-            diagnostic(
-                &folder,
-                &format!("Arquivo de progresso em modo de leitura: {error}"),
-            );
-            (Ledger::default(), false)
+    let (book, writable) = if tequila_file.is_some() {
+        diagnostic(&folder, "Tequila: lendo conquistas locais do port.");
+        (Ledger::default(), false)
+    } else {
+        match Ledger::load(&file) {
+            Ok(book) => (book, true),
+            Err(error) => {
+                diagnostic(
+                    &folder,
+                    &format!("Arquivo de progresso em modo de leitura: {error}"),
+                );
+                (Ledger::default(), false)
+            }
         }
     };
     STATE.with_borrow_mut(|state| {
@@ -678,9 +725,19 @@ fn run(module: HINSTANCE) {
         })
     });
     let (send, receive) = sync_channel(512);
-    let input_folder = folder.clone();
-    std::thread::spawn(move || listen(input_folder, send));
-    if let Err(error) = event_loop(module, &folder, writable.then_some(file.as_path()), receive) {
+    if tequila_file.is_none() {
+        let input_folder = folder.clone();
+        std::thread::spawn(move || listen(input_folder, send));
+    } else {
+        drop(send);
+    }
+    if let Err(error) = event_loop(
+        module,
+        &folder,
+        writable.then_some(file.as_path()),
+        receive,
+        tequila_file,
+    ) {
         diagnostic(&folder, &format!("Falha ao abrir a interface: {error}"));
     }
 }

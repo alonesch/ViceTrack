@@ -6,7 +6,7 @@
 
 [English](README.md)
 
-O ViceTrack acompanha as conquistas do GTA VI enquanto você joga pelo Larp no Windows x64. Feito no Brasil por um desenvolvedor brasileiro. É um mod independente da comunidade.
+O ViceTrack acompanha as conquistas do GTA VI no Larp e no Tequila Classic e Native no Windows x64. Feito no Brasil por um desenvolvedor brasileiro. É um mod independente da comunidade.
 
 ## Prévia
 
@@ -25,6 +25,14 @@ As imagens mostram progresso simulado.
 5. Com o menu aberto, clique em **PT-BR/EN** ou pressione **L** para trocar o idioma do painel e das notificações. Clique em **Testar pop-up** ou pressione **Shift** junto com o seu atalho (**Shift+F2** por padrão) para ver o aviso sem alterar o progresso.
 
 A DLL já inclui as 55 imagens. Para trocar uma miniatura, coloque um JPEG com o número da conquista em `%LOCALAPPDATA%\ViceTrack\imagens`, como `1.jpg`. O script opcional `baixar-imagens.ps1` repõe os arquivos de imagem na pasta local.
+
+## Tequila Classic e Native
+
+1. No Tequila, ative **Achievements / Conquistas** nas opções do launcher. A captura local precisa estar ligada nos dois modos.
+2. Com o jogo fechado, coloque `vicetrack.dll` na pasta `mods` do Tequila. Retire outras DLLs de conquistas para evitar avisos duplicados. Se desejar, desative apenas os avisos do Tequila.
+3. Abra o jogo e pressione **F2**. O ViceTrack lê o arquivo compartilhado `<LARP_DATA_DIR>/7952987A/achievements.json` e atualiza o painel durante a partida.
+
+O ViceTrack não altera os arquivos de conquistas ou saves do Tequila. O progresso anterior depende do que o Tequila conseguiu registrar ou recuperar ao carregar o save. Se o arquivo ainda não existir, confira se as conquistas locais estão ativadas e consulte `%LOCALAPPDATA%\ViceTrack\vicetrack.log`. O caminho padrão sem variável de ambiente é a pasta `data` portátil ou `%LOCALAPPDATA%\larp\data`.
 
 ## Catálogo e progresso
 

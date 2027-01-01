@@ -1,6 +1,6 @@
 [package]
 name = "vicetrack"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 description = "ViceTrack — painel local de conquistas em português do Brasil"
 publish = false
