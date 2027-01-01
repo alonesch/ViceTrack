@@ -3,7 +3,7 @@ name: Publish release
 on:
   push:
     branches: [main]
-    paths: [Cargo.toml, RELEASE_NOTES.md]
+    paths: [Cargo.toml]
 
 concurrency:
   group: publish-vicetrack-release
@@ -41,11 +41,5 @@ jobs:
           $hash = (Get-FileHash $dll -Algorithm SHA256).Hash.ToLowerInvariant()
           $notes = (Get-Content RELEASE_NOTES.md -Raw) + "`n`n### SHA-256 for vicetrack.dll`n`n$hash`n"
           $notes | Set-Content release-body.md -Encoding utf8
-          # Replace the requested release only after the new DLL has passed checks.
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release delete $tag --cleanup-tag --yes
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
           gh release create $tag $dll --target $env:GITHUB_SHA --title "ViceTrack $tag for Tequila Classic and Native" --notes-file release-body.md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
