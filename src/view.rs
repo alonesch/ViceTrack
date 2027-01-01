@@ -1,5 +1,6 @@
 use crate::{
     art::Images,
+    browse::Browse,
     catalog::{Catalog, Language, PLATINUM_ID, TOTAL_G, Tier},
     hotkey::Hotkey,
     progress::Ledger,
@@ -18,7 +19,7 @@ use windows_sys::Win32::{
 
 pub const PAGE_SIZE: u8 = 12;
 pub const LAST_PAGE: u8 = PLATINUM_ID.div_ceil(PAGE_SIZE) - 1;
-pub const MENU_SIZE: (i32, i32) = (752, 574);
+pub const MENU_SIZE: (i32, i32) = (752, 610);
 pub const TOAST_SIZE: (i32, i32) = (308, 60);
 const DESCRIPTION_WIDTH: i32 = 278;
 
@@ -197,6 +198,9 @@ pub enum MenuAction {
     Next,
     Preview,
     Hotkey,
+    Sort,
+    Tier,
+    Direction,
 }
 
 #[derive(Clone, Copy)]
@@ -206,21 +210,21 @@ struct Button {
 }
 
 const HOTKEY_BUTTON: Button = Button {
-    area: (22, 529, 115, 30),
+    area: (22, 565, 115, 30),
     action: MenuAction::Hotkey,
 };
 
 const PREVIOUS_BUTTON: Button = Button {
-    area: (216, 529, 123, 30),
+    area: (216, 565, 123, 30),
     action: MenuAction::Previous,
 };
 
 const NEXT_BUTTON: Button = Button {
-    area: (413, 529, 123, 30),
+    area: (413, 565, 123, 30),
     action: MenuAction::Next,
 };
 
-const BUTTONS: [Button; 6] = [
+const BUTTONS: [Button; 9] = [
     Button {
         area: (625, 19, 56, 26),
         action: MenuAction::Portuguese,
@@ -236,6 +240,18 @@ const BUTTONS: [Button; 6] = [
         action: MenuAction::Preview,
     },
     HOTKEY_BUTTON,
+    Button {
+        area: (22, 66, 226, 29),
+        action: MenuAction::Sort,
+    },
+    Button {
+        area: (260, 66, 226, 29),
+        action: MenuAction::Tier,
+    },
+    Button {
+        area: (498, 66, 232, 29),
+        action: MenuAction::Direction,
+    },
 ];
 
 pub fn action_at(x: i32, y: i32, width: i32) -> Option<MenuAction> {
@@ -254,11 +270,16 @@ pub fn action_at(x: i32, y: i32, width: i32) -> Option<MenuAction> {
 fn card_position(slot: u8) -> (i32, i32) {
     (
         22 + i32::from(slot % 2) * 358,
-        72 + i32::from(slot / 2) * 74,
+        108 + i32::from(slot / 2) * 74,
     )
 }
 
 pub fn card_at(x: i32, y: i32, width: i32, page: u8) -> Option<u8> {
+    let ids: Vec<_> = (1..=PLATINUM_ID).collect();
+    card_at_order(x, y, width, page, &ids)
+}
+
+pub fn card_at_order(x: i32, y: i32, width: i32, page: u8, ids: &[u8]) -> Option<u8> {
     if width <= 0 {
         return None;
     }
@@ -266,11 +287,12 @@ pub fn card_at(x: i32, y: i32, width: i32, page: u8) -> Option<u8> {
         |value| (f64::from(value) * f64::from(width) / f64::from(MENU_SIZE.0)).round() as i32;
     (0..PAGE_SIZE).find_map(|slot| {
         let (left, top) = card_position(slot);
-        let id = page.min(LAST_PAGE) * PAGE_SIZE + slot + 1;
-        (id <= PLATINUM_ID
-            && (scale(left)..scale(left + 350)).contains(&x)
-            && (scale(top)..scale(top + 68)).contains(&y))
-        .then_some(id)
+        let index = usize::from(page) * usize::from(PAGE_SIZE) + usize::from(slot);
+        (scale(left)..scale(left + 350))
+            .contains(&x)
+            .then_some(())
+            .filter(|_| (scale(top)..scale(top + 68)).contains(&y))
+            .and_then(|_| ids.get(index).copied())
     })
 }
 
@@ -301,14 +323,10 @@ fn card_tooltip(
     catalog: &Catalog,
     language: Language,
     book: &Ledger,
-    page: u8,
+    slot: u8,
     id: u8,
 ) {
     let Some(entry) = catalog.get(id, language) else {
-        return;
-    };
-    let start = page.min(LAST_PAGE) * PAGE_SIZE + 1;
-    let Some(slot) = id.checked_sub(start).filter(|&slot| slot < PAGE_SIZE) else {
         return;
     };
     let (font, limit) = title_style(p, entry.title, book.percent(id));
@@ -386,6 +404,7 @@ pub enum Frame<'a> {
         page: u8,
         hover_card: Option<u8>,
         hotkey: HotkeyMenu,
+        browse: Browse,
     },
     Toast {
         catalog: &'a Catalog,
@@ -415,10 +434,34 @@ impl Frame<'_> {
                 page,
                 hover_card,
                 hotkey,
+                browse,
             } => {
-                menu(&brush, catalog, images, *language, book, *page, *hotkey);
-                if let Some(id) = *hover_card {
-                    card_tooltip(&brush, catalog, *language, book, *page, id);
+                let ids = browse.ids(catalog, book);
+                menu(
+                    &brush,
+                    catalog,
+                    images,
+                    *language,
+                    book,
+                    MenuOptions {
+                        page: *page,
+                        hotkey: *hotkey,
+                        browse: *browse,
+                        ids: &ids,
+                    },
+                );
+                if let Some(id) = *hover_card
+                    && let Some(index) = ids.iter().position(|&n| n == id)
+                    && index / usize::from(PAGE_SIZE) == usize::from(*page)
+                {
+                    card_tooltip(
+                        &brush,
+                        catalog,
+                        *language,
+                        book,
+                        (index % usize::from(PAGE_SIZE)) as u8,
+                        id,
+                    );
                 }
             }
             Self::Toast {
@@ -482,6 +525,34 @@ impl Frame<'_> {
     }
 }
 
+/// Convert a recorded Unix timestamp to the user's Windows time zone.
+fn local_date(timestamp: u64, language: Language) -> Option<String> {
+    use windows_sys::Win32::{
+        Foundation::{FILETIME, SYSTEMTIME},
+        System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime},
+    };
+    let ticks = timestamp
+        .checked_add(11_644_473_600)?
+        .checked_mul(10_000_000)?;
+    let file = FILETIME {
+        dwLowDateTime: ticks as u32,
+        dwHighDateTime: (ticks >> 32) as u32,
+    };
+    let mut utc = SYSTEMTIME::default();
+    let mut local = SYSTEMTIME::default();
+    unsafe {
+        if FileTimeToSystemTime(&file, &mut utc) == 0
+            || SystemTimeToTzSpecificLocalTime(std::ptr::null(), &utc, &mut local) == 0
+        {
+            return None;
+        }
+    }
+    Some(match language {
+        Language::Pt => format!("{:02}/{:02}/{:04}", local.wDay, local.wMonth, local.wYear),
+        Language::En => format!("{:02}/{:02}/{:04}", local.wMonth, local.wDay, local.wYear),
+    })
+}
+
 fn tier_color(tier: Tier) -> u32 {
     match tier {
         Tier::Bronze => rgb(230, 167, 123),
@@ -512,16 +583,28 @@ fn thumb(p: &Painter, images: &Images, id: u8, tier: Tier, x: i32, y: i32, size:
     }
 }
 
+struct MenuOptions<'a> {
+    page: u8,
+    hotkey: HotkeyMenu,
+    browse: Browse,
+    ids: &'a [u8],
+}
+
 fn menu(
     p: &Painter,
     catalog: &Catalog,
     images: &Images,
     language: Language,
     book: &Ledger,
-    page: u8,
-    hotkey: HotkeyMenu,
+    options: MenuOptions<'_>,
 ) {
-    p.fill((0, 0, 752, 576), NIGHT);
+    let MenuOptions {
+        page,
+        hotkey,
+        browse,
+        ids,
+    } = options;
+    p.fill((0, 0, MENU_SIZE.0, MENU_SIZE.1), NIGHT);
     p.text(
         language.label("Conquistas", "Achievements"),
         (22, 14, 395, 36),
@@ -578,8 +661,41 @@ fn menu(
         );
     }
 
+    for (button, label) in [
+        (
+            BUTTONS[6],
+            format!(
+                "{} · {}",
+                language.label("Ordenar", "Sort"),
+                browse.sort_label(language)
+            ),
+        ),
+        (
+            BUTTONS[7],
+            format!(
+                "{} · {}",
+                language.label("Nível", "Tier"),
+                browse.tier_label(language)
+            ),
+        ),
+        (
+            BUTTONS[8],
+            if browse.descending {
+                language.label("↓ Decrescente", "↓ Descending").to_owned()
+            } else {
+                language.label("↑ Crescente", "↑ Ascending").to_owned()
+            },
+        ),
+    ] {
+        p.rounded(button.area, 6, CONTROL);
+        p.centered_text(&label, button.area, Font::CompactTitle, WHITE);
+    }
+
     for slot in 0..PAGE_SIZE {
-        let id = page.min(LAST_PAGE) * PAGE_SIZE + slot + 1;
+        let Some(&id) = ids.get(usize::from(page) * usize::from(PAGE_SIZE) + usize::from(slot))
+        else {
+            break;
+        };
         let Some(entry) = catalog.get(id, language) else {
             break;
         };
@@ -621,7 +737,23 @@ fn menu(
             tier_color(entry.tier),
             false,
         );
-        if percent < 100 {
+        if percent == 100 {
+            let date = book
+                .date(id)
+                .and_then(|timestamp| local_date(timestamp, language))
+                .unwrap_or_else(|| {
+                    language
+                        .label("Data desconhecida", "Date unknown")
+                        .to_owned()
+                });
+            p.text(
+                &date,
+                (title_x + 114, y + 46, 164, 16),
+                Font::Small,
+                MUTED,
+                true,
+            );
+        } else {
             let track = (title_x + 114, y + 53, 120, 4);
             p.rounded(track, 2, DIVIDER);
             if percent > 0 {
@@ -646,7 +778,8 @@ fn menu(
         }
     }
 
-    menu_footer(p, language, page, hotkey);
+    let last_page = (ids.len().saturating_sub(1) / usize::from(PAGE_SIZE)) as u8;
+    menu_footer(p, language, page, last_page, hotkey);
 }
 
 fn keycap(p: &Painter, text: &str, area: (i32, i32, i32, i32), fill: u32, color: u32) {
@@ -654,8 +787,8 @@ fn keycap(p: &Painter, text: &str, area: (i32, i32, i32, i32), fill: u32, color:
     p.centered_text(text, area, Font::Small, color);
 }
 
-fn menu_footer(p: &Painter, language: Language, page: u8, hotkey: HotkeyMenu) {
-    p.fill((22, 518, 708, 1), DIVIDER);
+fn menu_footer(p: &Painter, language: Language, page: u8, last_page: u8, hotkey: HotkeyMenu) {
+    p.fill((22, 554, 708, 1), DIVIDER);
     let listening = hotkey.status == HotkeyStatus::Listening;
     let (x, y, width, height) = HOTKEY_BUTTON.area;
     let current_key = hotkey.key.label();
@@ -722,7 +855,7 @@ fn menu_footer(p: &Painter, language: Language, page: u8, hotkey: HotkeyMenu) {
             NEXT_BUTTON,
             language.label("Próxima", "Next"),
             "PgDn",
-            page < LAST_PAGE,
+            page < last_page,
             false,
         ),
     ] {
@@ -746,7 +879,7 @@ fn menu_footer(p: &Painter, language: Language, page: u8, hotkey: HotkeyMenu) {
         );
     }
     p.centered_text(
-        &format!("{} / {}", page + 1, LAST_PAGE + 1),
+        &format!("{} / {}", page + 1, last_page + 1),
         (339, y, 74, height),
         Font::CompactTitle,
         WHITE,

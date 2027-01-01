@@ -1,4 +1,5 @@
 pub mod art;
+pub mod browse;
 pub mod catalog;
 pub mod hotkey;
 mod input;

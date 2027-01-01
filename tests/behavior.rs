@@ -76,21 +76,21 @@ fn the_platinum_is_derived_and_click_targets_work_when_scaled() {
     assert_eq!(book.percent(PLATINUM_ID), 100);
     assert_eq!(action_at(645, 30, 752), Some(MenuAction::Portuguese));
     assert_eq!(action_at(348, 15, 376), Some(MenuAction::English));
-    assert_eq!(action_at(139, 272, 376), Some(MenuAction::Previous));
-    assert_eq!(action_at(237, 272, 376), Some(MenuAction::Next));
+    assert_eq!(action_at(139, 290, 376), Some(MenuAction::Previous));
+    assert_eq!(action_at(237, 290, 376), Some(MenuAction::Next));
     assert_eq!(action_at(324, 30, 752), Some(MenuAction::Preview));
     assert_eq!(action_at(162, 15, 376), Some(MenuAction::Preview));
-    assert_eq!(action_at(80, 544, 752), Some(MenuAction::Hotkey));
-    assert_eq!(action_at(40, 272, 376), Some(MenuAction::Hotkey));
-    assert_eq!(action_at(188, 272, 376), None);
+    assert_eq!(action_at(80, 580, 752), Some(MenuAction::Hotkey));
+    assert_eq!(action_at(40, 290, 376), Some(MenuAction::Hotkey));
+    assert_eq!(action_at(188, 290, 376), None);
     assert_eq!(action_at(250, 200, 752), None);
-    assert_eq!(card_at(96, 87, 752, 0), Some(1));
-    assert_eq!(card_at(230, 43, 376, 0), Some(2));
-    assert_eq!(card_at(42, 87, 752, 0), Some(1));
-    assert_eq!(card_at(510, 336, 752, 2), Some(32));
-    assert_eq!(card_at(255, 168, 376, 2), Some(32));
-    assert_eq!(card_at(510, 367, 752, 2), None);
-    assert_eq!(card_at(460, 310, 752, LAST_PAGE), None);
+    assert_eq!(card_at(96, 123, 752, 0), Some(1));
+    assert_eq!(card_at(230, 61, 376, 0), Some(2));
+    assert_eq!(card_at(42, 123, 752, 0), Some(1));
+    assert_eq!(card_at(510, 372, 752, 2), Some(32));
+    assert_eq!(card_at(255, 186, 376, 2), Some(32));
+    assert_eq!(card_at(510, 403, 752, 2), None);
+    assert_eq!(card_at(460, 346, 752, LAST_PAGE), None);
 }
 
 #[test]
@@ -115,6 +115,8 @@ fn progress_round_trips_and_missing_file_starts_empty() {
     book.save(&file).unwrap();
     let restored = Ledger::load(&file).unwrap();
     assert_eq!((restored.percent(7), restored.percent(8)), (100, 90));
+    assert!(restored.date(7).is_some());
+    fs::remove_file(file.with_extension("dates.json")).unwrap();
     fs::remove_file(file).unwrap();
     fs::remove_dir(folder).unwrap();
 }

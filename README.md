@@ -34,6 +34,12 @@ The DLL bundles all 55 achievement images. To override one, put a JPEG named aft
 
 ViceTrack never modifies Tequila's achievement files or saves. Earlier progress depends on what Tequila recorded or recovered when loading the save. If the file is missing, check that local achievements are enabled and inspect `%LOCALAPPDATA%\ViceTrack\vicetrack.log`. Without an environment override, the default data folder is portable `data` or `%LOCALAPPDATA%\larp\data`.
 
+## Sorting and filters
+
+Use the controls above the achievement cards to cycle through original order, rarity, Gamerscore and date. The tier control filters bronze, silver, gold or platinum, and the direction control switches ascending and descending order. Preferences are saved locally.
+
+Unlocked cards show the local date when available. Tequila supplies its recorded timestamp, while new Larp unlocks are dated when ViceTrack observes them. Older entries without a timestamp remain unknown and sort last by date.
+
 ## Catalog and progress
 
 The [bilingual catalog](CATALOGO.md) lists 46 bronze, 6 silver, 2 gold and 1 platinum trophies. The 54 base achievements add up to 1,000 G. The final entry is worth 0 G and represents Platinum on PlayStation and Mythic on Xbox.

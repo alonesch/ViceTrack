@@ -33,6 +33,7 @@ fn main() -> std::io::Result<()> {
             page: 0,
             hover_card: None,
             hotkey: Default::default(),
+            browse: Default::default(),
         }
         .preview(&output.join(file))?;
     }
@@ -44,6 +45,7 @@ fn main() -> std::io::Result<()> {
         page: LAST_PAGE,
         hover_card: None,
         hotkey: Default::default(),
+        browse: Default::default(),
     }
     .preview(&output.join("menu-platina.bmp"))?;
     Frame::Toast {
@@ -62,6 +64,7 @@ fn main() -> std::io::Result<()> {
         page: 2,
         hover_card: None,
         hotkey: Default::default(),
+        browse: Default::default(),
     }
     .preview(&output.join("descricoes.bmp"))?;
     catalog.apply_tsv(Language::Pt, "3\tUma conquista de demonstração com um título muito maior que o espaço disponível no cartão");
@@ -73,6 +76,7 @@ fn main() -> std::io::Result<()> {
         page: 0,
         hover_card: Some(3),
         hotkey: Default::default(),
+        browse: Default::default(),
     }
     .preview(&output.join("tooltip.bmp"))?;
     Frame::Toast {

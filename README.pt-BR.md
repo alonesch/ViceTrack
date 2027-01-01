@@ -34,6 +34,12 @@ A DLL já inclui as 55 imagens. Para trocar uma miniatura, coloque um JPEG com o
 
 O ViceTrack não altera os arquivos de conquistas ou saves do Tequila. O progresso anterior depende do que o Tequila conseguiu registrar ou recuperar ao carregar o save. Se o arquivo ainda não existir, confira se as conquistas locais estão ativadas e consulte `%LOCALAPPDATA%\ViceTrack\vicetrack.log`. O caminho padrão sem variável de ambiente é a pasta `data` portátil ou `%LOCALAPPDATA%\larp\data`.
 
+## Ordenação e filtros
+
+Use os controles acima dos cartões para alternar entre ordem original, raridade, Gamerscore e data. O controle de nível filtra bronze, prata, ouro e platina. O botão de direção alterna entre crescente e decrescente. As preferências ficam salvas localmente.
+
+Os cartões desbloqueados mostram a data local quando disponível. O Tequila fornece a data registrada no arquivo de conquistas. No Larp, novas conquistas recebem a data em que o ViceTrack observa o desbloqueio. Datas antigas desconhecidas ficam no fim da ordenação por data.
+
 ## Catálogo e progresso
 
 O [catálogo bilíngue](CATALOGO.md) lista 46 bronzes, 6 pratas, 2 ouros e 1 platina. As 54 conquistas base somam 1.000 G. A última vale 0 G e corresponde à Platina no PlayStation e à Mítica no Xbox.

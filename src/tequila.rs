@@ -8,6 +8,7 @@ use std::{
 
 const TITLE: &str = "7952987A";
 const MAX_FILE: u64 = 1 << 20;
+pub type Snapshot = Vec<(u8, u8, Option<u64>)>;
 
 /// Tequila's launcher passes LARP_DATA_DIR to both engines. A portable install
 /// can also use a data directory next to tequila.exe.
@@ -35,7 +36,7 @@ pub fn data_file(executable: &Path, data_dir: Option<&Path>, local: &Path) -> Op
 
 /// Reject other titles, unsupported schemas and malformed entries. Tequila's
 /// synthetic ID 1000 is deliberately ignored; ViceTrack derives its platinum.
-pub fn snapshot(bytes: &[u8]) -> Result<Vec<(u8, u8)>, &'static str> {
+pub fn snapshot(bytes: &[u8]) -> Result<Snapshot, &'static str> {
     let root: Value = serde_json::from_slice(bytes).map_err(|_| "JSON inválido")?;
     if root.get("schema").and_then(Value::as_u64) != Some(1) {
         return Err("versão de arquivo incompatível");
@@ -62,12 +63,16 @@ pub fn snapshot(bytes: &[u8]) -> Result<Vec<(u8, u8)>, &'static str> {
             .and_then(Value::as_u64)
             .filter(|&n| n <= 100)
             .ok_or("percentual inválido")?;
-        values.push((id, percent as u8));
+        let date = (percent == 100)
+            .then(|| entry.get("unlocked_at").and_then(Value::as_u64))
+            .flatten()
+            .filter(|&d| d > 0);
+        values.push((id, percent as u8, date));
     }
     Ok(values)
 }
 
-pub fn read(path: &Path) -> io::Result<Vec<(u8, u8)>> {
+pub fn read(path: &Path) -> io::Result<Snapshot> {
     let mut bytes = Vec::new();
     std::fs::File::open(path)?
         .take(MAX_FILE + 1)
@@ -87,10 +92,10 @@ mod tests {
 
     #[test]
     fn both_modes_share_the_title_file_and_ignore_platinum() {
-        let data = br#"{"schema":1,"title_id":"7952987A","entries":{"27":{"percent":38},"1":{"percent":100},"1000":{"percent":100}}}"#;
+        let data = br#"{"schema":1,"title_id":"7952987A","entries":{"27":{"percent":38},"1":{"percent":100,"unlocked_at":1700000000},"1000":{"percent":100}}}"#;
         let mut result = snapshot(data).unwrap();
         result.sort_unstable();
-        assert_eq!(result, [(1, 100), (27, 38)]);
+        assert_eq!(result, [(1, 100, Some(1700000000)), (27, 38, None)]);
         assert_eq!(
             data_file(
                 Path::new("C:/Tequila/tequila.exe"),

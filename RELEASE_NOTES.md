@@ -1,12 +1,13 @@
-# ViceTrack v1.1.0 — Tequila Classic and Native
+# ViceTrack v1.1.0 — Achievement sorting and filters
 
-- Added automatic Tequila detection and read-only integration with its shared local achievement store.
-- Both Classic and Native use the same progress in the ViceTrack menu and notifications.
-- Existing Larp HTTP capture remains available.
-- Added validation for the Tequila store and tests for malformed or incompatible files.
+- Sort achievements by original order, tier, Gamerscore or unlock date.
+- Filter by bronze, silver, gold or platinum. Switch between ascending and descending order.
+- Show the local unlock date on unlocked achievements when available. Unknown dates appear last when sorting by date.
+- Remember menu preferences across sessions.
+- Keep Tequila Classic, Tequila Native and Larp support.
 
 ### Installation
 
-Close the game and replace `vicetrack.dll` in Tequila's `mods` folder. Enable **Achievements** in the Tequila launcher, then press **F2** in game. Remove other achievement DLLs to avoid duplicate notices.
+Close the game and replace `vicetrack.dll` in the port's `mods` folder. For Tequila, enable **Achievements** in the launcher. Press **F2** to open the menu.
 
-The integration reads `7952987A/achievements.json` under the Tequila data directory. Earlier progress depends on what Tequila has recorded or recovered. No save files are modified by ViceTrack.
+Tequila provides timestamps from its local achievement store when available. For Larp, new unlocks are dated when ViceTrack observes them. Older unlocks without timestamps remain undated.

@@ -1,5 +1,6 @@
 use crate::{
     art::Images,
+    browse::Browse,
     catalog::{Catalog, Language, PLATINUM_ID},
     hotkey::Hotkey,
     input::{self, Attach, Update},
@@ -7,8 +8,8 @@ use crate::{
     progress::{self, Ledger},
     tequila,
     view::{
-        Frame, HotkeyMenu, HotkeyStatus, LAST_PAGE, MENU_SIZE, MenuAction, TOAST_SIZE, action_at,
-        card_at,
+        Frame, HotkeyMenu, HotkeyStatus, MENU_SIZE, MenuAction, PAGE_SIZE, TOAST_SIZE, action_at,
+        card_at_order,
     },
 };
 use std::{
@@ -122,6 +123,7 @@ struct GameState {
     hover_card: Option<u8>,
     hotkey: Hotkey,
     hotkey_editor: HotkeyEditor,
+    browse: Browse,
 }
 
 impl GameState {
@@ -142,6 +144,7 @@ impl GameState {
                 book: &self.book,
                 page: self.page,
                 hover_card: self.hover_card,
+                browse: self.browse,
                 hotkey: HotkeyMenu {
                     key: self.hotkey,
                     status: self.hotkey_editor.status(),
@@ -370,12 +373,12 @@ fn game_bounds() -> Option<Bounds> {
     })
 }
 
-fn hovered_card(area: Bounds, page: u8) -> Option<u8> {
+fn hovered_card(area: Bounds, page: u8, ids: &[u8]) -> Option<u8> {
     let mut cursor = POINT::default();
     if unsafe { GetCursorPos(&mut cursor) } == 0 {
         return None;
     }
-    card_at(cursor.x - area.x, cursor.y - area.y, area.width, page)
+    card_at_order(cursor.x - area.x, cursor.y - area.y, area.width, page, ids)
 }
 
 fn placement(game: Bounds, size: (i32, i32), in_corner: bool) -> Bounds {
@@ -469,6 +472,7 @@ fn event_loop(
     let mut previous = [false; 4];
     let language_file = folder.join("idioma.txt");
     let hotkey_file = folder.join("atalho.txt");
+    let browse_file = folder.join("menu-order.txt");
     let mut popup_until = None;
     let mut pending = VecDeque::new();
     let mut preview_pending = false;
@@ -505,8 +509,8 @@ fn event_loop(
                 match tequila::read(path) {
                     Ok(values) => {
                         let mut fresh = Ledger::default();
-                        for (id, percent) in values {
-                            fresh.record(id, percent);
+                        for (id, percent, date) in values {
+                            fresh.record_at(id, percent, date);
                         }
                         for id in 1..=crate::catalog::COUNT {
                             let before = state.book.percent(id);
@@ -514,7 +518,7 @@ fn event_loop(
                             if tequila_seen && before < 100 && after == 100 {
                                 pending.push_back(id);
                             }
-                            menu_changed |= before != after;
+                            menu_changed |= before != after || state.book.date(id) != fresh.date(id);
                         }
                         state.book = fresh;
                         tequila_seen = true;
@@ -592,8 +596,24 @@ fn event_loop(
                 if pressed(1) || click == Some(MenuAction::Previous) {
                     state.page = state.page.saturating_sub(1);
                 }
+                let last_page = (state.browse.ids(&state.catalog, &state.book).len().saturating_sub(1) / usize::from(PAGE_SIZE)) as u8;
                 if pressed(2) || click == Some(MenuAction::Next) {
-                    state.page = (state.page + 1).min(LAST_PAGE);
+                    state.page = (state.page + 1).min(last_page);
+                }
+                let old_browse = state.browse;
+                match click {
+                    Some(MenuAction::Sort) => state.browse.next_sort(),
+                    Some(MenuAction::Tier) => state.browse.next_tier(),
+                    Some(MenuAction::Direction) => state.browse.descending = !state.browse.descending,
+                    _ => {}
+                }
+                if old_browse != state.browse {
+                    state.page = 0;
+                    state.hover_card = None;
+                    if let Err(error) = fs::write(&browse_file, state.browse.encode()) {
+                        diagnostic(folder, &format!("Falha ao salvar a ordenação: {error}"));
+                    }
+                    menu_changed = true;
                 }
                 menu_changed |= page != state.page;
                 let chosen = match click {
@@ -641,7 +661,8 @@ fn event_loop(
                 && bounds.is_some()
                 && !matches!(state.hotkey_editor, HotkeyEditor::Listening(_))
             {
-                menu_bounds.and_then(|area| hovered_card(area, state.page))
+                let ids = state.browse.ids(&state.catalog, &state.book);
+                menu_bounds.and_then(|area| hovered_card(area, state.page, &ids))
             } else {
                 None
             };
@@ -722,6 +743,9 @@ fn run(module: HINSTANCE) {
             hover_card: None,
             hotkey,
             hotkey_editor: HotkeyEditor::default(),
+            browse: read_profile("menu-order.txt")
+                .map(|text| Browse::decode(&text))
+                .unwrap_or_default(),
         })
     });
     let (send, receive) = sync_channel(512);
